@@ -52,12 +52,14 @@ function ns.BuildAll()
 end
 
 -- Blizzard's frames for the kinds that are on, hidden (FrogLib's Hider). Kept out: what hangs under the
--- player frame (its PlayerBottomManagedFrameContainer), and while ours are off, the target's target and
--- the combo points (the target frame's children). The raid-style party and raid frames aren't touched.
+-- player frame (its PlayerBottomManagedFrameContainer, and the totem bar: it's the player frame's child until it
+-- first shows, and under a hidden parent it never shows, so the container never takes it), and while ours are off,
+-- the target's target and the combo points (the target frame's children). The raid-style party and raid frames
+-- aren't touched.
 local function HideBlizzard()
     local units, db = ns.db.units, ns.db
     local Set = FrogLib.Hider.Set
-    Set(ADDON, "PlayerFrame", units.player.enabled, { keep = { "PlayerBottomManagedFrameContainer" } })
+    Set(ADDON, "PlayerFrame", units.player.enabled, { keep = { "PlayerBottomManagedFrameContainer", "TotemFrame" } })
     Set(ADDON, "PetFrame", units.pet.enabled)
     local keep = {}
     if not units.tot.enabled then keep[#keep + 1] = "TargetFrameToT" end
@@ -68,6 +70,52 @@ local function HideBlizzard()
     Set(ADDON, "PartyFrame", units.party.enabled)
 end
 
+-- Blizzard's totem timers under our player frame: the container they sit in (kept out of the hidden player frame
+-- above) hung from our frame instead of Blizzard's, out of combat. Blizzard anchors it to its player frame again when
+-- that frame's art changes (entering the world, a vehicle), so it's hung back after; turned off, it goes back to
+-- Blizzard's place. The only thing of Blizzard's written: the container's anchor.
+local totemsMoved, totemsWaiting = false, false
+local TOTEM_LIFT = -5 -- the timers' rings a few pixels under the bars (measured in game)
+
+function ns.PlaceTotems()
+    local container = _G.PlayerBottomManagedFrameContainer
+    if not container then return end
+    if InCombatLockdown() then
+        totemsWaiting = true
+        return
+    end
+    totemsWaiting = false
+    local settings, own = ns.db.units.player, ns.frames.player
+    if settings.enabled and settings.totems and own and own.root then
+        -- Under the bars, not the whole frame: the portrait and its level badge reach lower.
+        container:ClearAllPoints()
+        container:SetPoint("TOP", own.stack or own.root, "BOTTOM", settings.totemX, TOTEM_LIFT + settings.totemY)
+        totemsMoved = true
+    elseif totemsMoved then
+        container:ClearAllPoints()
+        container:SetPoint("TOP", PlayerFrame, "BOTTOM", 30, 25) -- Blizzard's own place for it
+        totemsMoved = false
+    end
+end
+
+local function PlaceTotemsSoon()
+    if not ns.db then return end -- before the settings load
+    if totemsMoved or ns.db.units.player.totems then C_Timer.After(0, ns.PlaceTotems) end
+end
+for _, name in ipairs({ "PlayerFrame_ToPlayerArt", "PlayerFrame_ToVehicleArt" }) do
+    if type(_G[name]) == "function" then hooksecurefunc(name, PlaceTotemsSoon) end
+end
+local totemEvents = CreateFrame("Frame")
+totemEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+totemEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
+totemEvents:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_ENTERING_WORLD" then
+        PlaceTotemsSoon()
+    elseif totemsWaiting then
+        ns.PlaceTotems()
+    end
+end)
+
 -- Everything, from the settings. Only out of combat (Core.lua's ns.Refresh sees to that).
 function ns.ApplyAll()
     for _, def in ipairs(DEFS) do
@@ -77,6 +125,7 @@ function ns.ApplyAll()
     ns.Combo:Apply()
     FrogLib.Grid:SetShown(not ns.db.locked, "FrogFrames")
     HideBlizzard()
+    ns.PlaceTotems()
     ns.CheckFrogTarget()
 end
 

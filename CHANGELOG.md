@@ -1,5 +1,15 @@
 # FrogFrames
 
+## 0.1.4
+
+- A dead target, party member or pet shows an empty health bar, not a sliver: a corpse gets no more health updates, so the bar now drops to empty on death rather than easing down and stopping short.
+- The PvP flag and role icons stay right in restricted content, where the game hides who a unit is from addons (they used to vanish): they're drawn with Blizzard's own painters made for addons.
+- Levels are coloured as on the game's own target frame (FrogLib 1.20.0): gold for friendly NPCs and players, the difficulty colour only for what you can attack, and a skull on a corpse.
+- The Frog bar textures (Matte, Soft, Grain and the rest) are in the bar texture lists without FrogUI (FrogLib 1.20.0 carries them), and the Modern look's own fill is Matte again rather than flat colour when FrogUI isn't loaded. A texture picked while FrogUI was on keeps showing.
+- Blizzard's totem timers show again with FrogFrames' player frame on (they stayed hidden with Blizzard's player frame), and sit under your frame, following it wherever you drag it. Nudge them, or leave them in Blizzard's own place, under Totem timers on the Player page.
+- Clicking your target's target targets it again where it overlaps the target frame (as in the vanilla layout), rather than the click going to the target frame underneath. The same goes for pets over the frame they hang from.
+- Under the hood: the party's out-of-range check is FrogLib's (1.14.0), shared with XIVParty. Nothing changes in how it works.
+
 ## 0.1.3
 
 - An interrupted channel (Drain Life, a bandage) on a target or focus bar shows red "Interrupted" rather than ending as if finished, and a red bar no longer carries over to your new target.

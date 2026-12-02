@@ -24,9 +24,8 @@ local KEYS = { "tl", "t", "tr", "l", "r", "bl", "b", "br" }
 
 local LOOKS = {
     classic = { texture = MEDIA .. "Gloss.tga", border = "bezel", track = { 0.06, 0.06, 0.06, 0.9 } },
-    -- A plain fill (FrogUI's Matte, or flat colour without FrogUI) and a 1px black edge.
-    modern = { texture = "Interface\\AddOns\\FrogUI\\Media\\Bars\\Matte.tga", fallback = WHITE, border = "edge",
-        track = { 0, 0, 0, 0.6 } },
+    -- A plain fill (FrogLib's Matte) and a 1px black edge.
+    modern = { texture = FrogLib.Media.Bar("Matte"), border = "edge", track = { 0, 0, 0, 0.6 } },
     forever = { atlas = "UI-HUD-CoolDownManager-Bar", texture = "Interface\\TargetingFrame\\UI-StatusBar",
         border = "forever", track = { 0, 0, 0, 0.6 } },
     stone = { texture = "Interface\\TargetingFrame\\UI-StatusBar", border = "carved", track = { 0.05, 0.05, 0.05, 0.9 } },
@@ -94,18 +93,13 @@ function ns.CreateBar(parent)
 end
 
 -- A bar texture setting, made concrete: "general" (or nil) is the General page's choice, ""
--- the look's own. Returns a file, or nil and an atlas. Whether FrogUI is loaded is asked once (only
--- ever after log-in, when every addon is).
-local frogUI
+-- the look's own. Returns a file, or nil and an atlas.
 function ns.BarTexture(path)
     if path == nil or path == "general" then path = ns.db.texture end
     local look = ns.Look()
-    if path and path ~= "" then return path end
+    -- One saved while the Frog textures came from FrogUI: FrogLib's copy.
+    if path and path ~= "" then return FrogLib.Media.Fix(path) end
     if look.atlas and HasAtlas(look.atlas) then return nil, look.atlas end
-    if look.fallback then
-        if frogUI == nil then frogUI = FrogLib.Loaded("FrogUI") and true or false end
-        if not frogUI then return look.fallback end
-    end
     return look.texture
 end
 

@@ -325,6 +325,13 @@ function Config:BuildExtras(Add, kind, settings)
         place(Checkbox(body, "A soft glow while resting (gold) or fighting (red)", settings, "glow"), 26)
         place(Checkbox(body, "A soft glow, yellow to red, while you have aggro", settings, "threat"), 26)
         place(Checkbox(body, "Hit text over the portrait (damage and heals taken)", settings, "hitText"), 26)
+
+        place, body = Add("totems", "Totem timers", false)
+        place(Checkbox(body, "Blizzard's totem timers under this frame", settings, "totems"), 26)
+        place(Stepper(body, "Move left / right", -300, 300, 1, settings, "totemX"), 26, 20)
+        place(Stepper(body, "Move up / down", -300, 300, 1, settings, "totemY"), 26, 20)
+        place(Help(body, "Blizzard's own totem bar, moved under your frame (out of combat; changes in a fight wait "
+            .. "for it to end). Off, it stays where Blizzard's hidden player frame would have it."), 30, 4)
     elseif kind == "target" or kind == "focus" then
         local place, body = Add("extras", "Extras", false)
         place(Checkbox(body, "Elite and rare dragon round the portrait", settings, "dragons"), 26)

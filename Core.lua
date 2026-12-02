@@ -105,6 +105,9 @@ ns.defaults = {
         player = UnitDefaults({
             point = { "TOPLEFT", "UIParent", "TOPLEFT", 24, -28 },
             druidMana = true,   -- your mana by the bars while a druid form shows rage or energy
+            totems = true,      -- Blizzard's totem timers hung under this frame (nudged by totemX, totemY)
+            totemX = 0,
+            totemY = 0,
             druidManaHeight = 6,
             druidTextSize = 0,  -- its text's size (0: the bar text's, no taller than the bar)
             manaRule = true,    -- the five-second rule: a strip along whichever bar shows your mana
@@ -434,6 +437,17 @@ loader:SetScript("OnEvent", function(_, event, addonName)
         ns.Migrate = nil -- never needed again
         CopyDefaults(ns.defaults, db)
         db.version = 8
+        -- Frog bar textures saved with another copy's path (FrogUI's, or another addon's FrogLib): this session's, so
+        -- they show and the menus find them.
+        local Fix = FrogLib.Media.Fix
+        db.texture = Fix(db.texture)
+        for _, settings in pairs(db.units or {}) do
+            if type(settings) == "table" then
+                for key, value in pairs(settings) do
+                    if type(value) == "string" and key:find("Texture$") then settings[key] = Fix(value) end
+                end
+            end
+        end
         ns.db = db
     elseif event == "PLAYER_LOGIN" or (event == "PLAYER_REGEN_ENABLED" and not ns.ready and ns.db) then
         loader:UnregisterEvent("PLAYER_LOGIN")

@@ -155,6 +155,11 @@ function Unit:Build()
     self.name = name
     local root = CreateFrame("Button", name, UIParent, "SecureUnitButtonTemplate")
     root:SetFrameStrata("LOW")
+    -- An attached frame (the ToT, a pet) over the one it hangs from, set before its own pieces are made from its
+    -- level: the ToT overlaps the target frame (vanilla art) and the target's secure button took those clicks.
+    -- A frame's pieces reach about 25 levels up from it.
+    local host = self.parent and ns.frames[self.parent]
+    if host then root:SetFrameLevel(host.root:GetFrameLevel() + 50) end
     root:SetAttribute("unit", self.unit)
     root:RegisterForClicks("AnyUp")
     root:SetMovable(true)
@@ -1785,7 +1790,13 @@ function Unit:UpdateHealth(instant, recolour)
     local values
     if unit then
         local value, max = UnitHealth(unit), UnitHealthMax(unit)
-        self.health:SetValues(value, max, instant)
+        -- A corpse gets no more UNIT_HEALTH, so the death tick is the bar's last: straight to empty, not eased (easing
+        -- would stop short and leave a sliver). UnitIsDead, not ...OrGhost: a ghost is at full health.
+        if Safe(UnitIsDead(unit)) then
+            self.health:SetValues(0, max, true)
+        else
+            self.health:SetValues(value, max, instant)
+        end
         if recolour or not r then r, g, b = HealthColor(unit) end
         values = HEALTH_VALUES
         values.value, values.max = value, max
@@ -2017,10 +2028,56 @@ local function Toggle(icon, on)
     icon.ffShown = on
 end
 
+-- While the game hides who a unit is (restricted content), whether it's flagged for PvP or has a role comes back as
+-- a secret: read through Safe it's nil, so those icons would vanish. Blizzard offers painters for this
+-- (Blizzard_UnitFrame/Shared/UnitFrameUtil.lua, "safe for addons to use"): the PvP one sets the icon and its shown
+-- state itself; the role one gives a texture and a shown flag to apply with SetAlphaFromBoolean (SetShown won't take
+-- a secret from addon code). The icon stays shown then, only its alpha saying whether it's there.
+local IdentitySecret = C_Secrets and C_Secrets.ShouldUnitIdentityBeSecret
+local PVP_ELEMENTS = setmetatable({}, { __mode = "k" }) -- [icon] = { pvpIcon = icon }, the painter's table
+local PVP_SIZE = { pvpIcon = TextureKitConstants and TextureKitConstants.IgnoreAtlasSize or false }
+local ROLE_OPTIONS = { displayRoleIcon = true, displayRaidRoleIcon = true, textureMap = ROLE_ATLAS }
+
+local function SecretIcons(unit, iconSettings, icons)
+    local util = UnitFrameUtil
+    if not (util and IdentitySecret and IdentitySecret(unit)) then return false end
+    -- Players only, as below, where the game will say (a hidden answer can't be tested: then the painter decides).
+    local player = UnitIsPlayer(unit)
+    local notPlayer = not issecret(player) and not player
+    if not (iconSettings.pvp and util.UpdateUnitPvPIndicator) or notPlayer then
+        Toggle(icons.pvp, false)
+    else
+        local elements = PVP_ELEMENTS[icons.pvp]
+        if not elements then
+            elements = { pvpIcon = icons.pvp }
+            PVP_ELEMENTS[icons.pvp] = elements
+        end
+        icons.pvp.ffArt, icons.pvp.ffShown = nil, nil -- the painter's now; set again from scratch once it isn't secret
+        icons.pvp:SetTexCoord(0, 1, 0, 1)
+        util.UpdateUnitPvPIndicator(elements, unit, false, nil, PVP_SIZE)
+    end
+    -- A hidden role can't be filtered: with damage roles turned off, no role icon at all while it's hidden.
+    if icons.role and not (iconSettings.role and iconSettings.roleDamage and util.GetUnitRoleIconDisplayInfo) then
+        icons.role:SetAlpha(1)
+        Toggle(icons.role, false)
+    elseif icons.role then
+        local info = util.GetUnitRoleIconDisplayInfo(unit, ROLE_OPTIONS)
+        local role = icons.role
+        role.ffArt, role.ffShown = nil, nil
+        role:SetTexCoord(0, 1, 0, 1)
+        -- A secret can't be tested, only handed over (nil when the unit has no role: then its alpha is 0 anyway).
+        pcall(role.SetAtlas, role, info.roleIconTexture)
+        role:Show()
+        role:SetAlphaFromBoolean(info.showRoleIcon, 1, 0)
+    end
+    return true
+end
+
 function Unit:UpdateIcons()
     local unit = self.shownUnit
     if unit == false then return end
     local iconSettings, icons = ns.db.icons, self.icons
+    local secret = unit and SecretIcons(unit, iconSettings, icons)
     local size = iconSettings.size
     Toggle(icons.raid, iconSettings.raid and ShowRaid(icons.raid, unit, size))
     local leader = iconSettings.leader and (unit ~= nil or self.kind == "party" and self.index == 1)
@@ -2032,11 +2089,14 @@ function Unit:UpdateIcons()
         self:ShowRest(iconSettings.status and self.settings.restPos ~= "none" and shown and not status)
     end
     -- Players only: faction guards are flagged too, and a badge on every guard is noise.
-    Toggle(icons.pvp, iconSettings.pvp and unit ~= nil and Safe(UnitIsPlayer(unit)) and ShowPvP(icons.pvp, unit))
+    if not secret then
+        Toggle(icons.pvp, iconSettings.pvp and unit ~= nil and Safe(UnitIsPlayer(unit)) and ShowPvP(icons.pvp, unit))
+    end
     if icons.happiness then
         Toggle(icons.happiness, iconSettings.happiness and self:ShowHappiness(unit))
     end
-    if icons.role then
+    if icons.role and not secret then
+        icons.role:SetAlpha(1) -- back from the secret path's alpha
         Toggle(icons.role, iconSettings.role and ShowRole(icons.role, unit, self.kind, self.index))
     end
 end
@@ -2099,18 +2159,7 @@ end
 -- Who the unit is to you is kept by CheckGroup.
 function Unit:InRange()
     if self.isMe then return true end
-    local unit = self.unit
-    if self.grouped and UnitInRange then
-        local inRange, checked = UnitInRange(unit)
-        if issecret(inRange) then return inRange end
-        if issecret(checked) or checked then return inRange end
-        return true -- not checked: elsewhere in the world, or you
-    end
-    if CheckInteractDistance and not InCombatLockdown() then
-        local ok, near = pcall(CheckInteractDistance, unit, 4)
-        if ok and (issecret(near) or near ~= nil) then return near end
-    end
-    return true
+    return FrogLib.Unit.InRange(self.unit, self.grouped)
 end
 
 function Unit:UpdateRange()
